@@ -86,6 +86,57 @@ docker-compose run --rm app bash
          self.imp().toggle_rtl();
      }
      ```
+5. `libview/pps-view-private.h`
+   * ```sh
+     vi libview/pps-view-private.h
+     ```
+   * `gboolean pending_scroll_animation;` を探し(L115 辺り)、その直後に以下を追加
+     ```h
+     gdouble page_nav_scroll_accum;
+     ```
+6. `libview/pps-view.blp`
+   * ```sh
+     vi libview/pps-view.blp
+     ```
+   * `EventControllerScroll` を探し(L24 辺り)、 `flags: vertical;` の行の直下に以下を追加
+     ```blp
+     propagation-phase: capture;
+     ```
+7. `libview/pps-view.c`
+   * ```sh
+     vi libview/pps-view.c
+     ```
+   * `state = gtk_event_controller_get_current_event_state (GTK_EVENT_CONTROLLER (self)) & gtk_accelerator_get_default_mod_mask ();` を探し(L3539 辺り)、 `if (state == GDK_CONTROL_MASK) {
+` から始まる if 文の終了する行の直下に以下を追加
+     ```c
+	 if (!pps_document_model_get_continuous (priv->model) &&
+	     pps_view_page_fits (view, GTK_ORIENTATION_VERTICAL)) {
+	 	gdouble delta = dy != 0 ? dy : dx;
+
+	 	if (delta == 0)
+	 		return FALSE;
+
+	 	if (gtk_event_controller_scroll_get_unit (self) == GDK_SCROLL_UNIT_SURFACE) {
+	 		/* Accumulate smooth-scroll deltas (touchpads) so a
+	 		 * single gesture does not skip multiple pages. */
+	 		priv->page_nav_scroll_accum += delta;
+	 		if (priv->page_nav_scroll_accum >= 1.0) {
+	 			pps_view_next_page (view);
+	 			priv->page_nav_scroll_accum = 0;
+	 		} else if (priv->page_nav_scroll_accum <= -1.0) {
+	 			pps_view_previous_page (view);
+	 			priv->page_nav_scroll_accum = 0;
+	 		}
+	 	} else {
+	 		priv->page_nav_scroll_accum = 0;
+	 		if (delta > 0)
+	 			pps_view_next_page (view);
+	 		else
+	 			pps_view_previous_page (view);
+	 	}
+	 	return TRUE;
+	 }
+     ```
 
 ### 変更の適用
 
@@ -110,3 +161,6 @@ sudo apt install -y \
     ./libppsdocument-4.0-6_50.2-0ubuntu0.1+rtl1_amd64.deb \
     ./libppsview-4.0-5_50.2-0ubuntu0.1+rtl1_amd64.deb
 ```
+
+## 参考
+https://gitlab.gnome.org/GNOME/papers/-/merge_requests/767/diffs
